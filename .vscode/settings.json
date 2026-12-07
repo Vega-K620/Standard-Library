@@ -1,0 +1,12 @@
+{
+    "markdown-pdf.styles": [
+        "print.css"
+    ],
+    "markdown-pdf.stylesRelativePathFile": false,
+    "markdown-pdf.margin.top": "1.0cm",
+    "markdown-pdf.margin.bottom": "1.0cm",
+    "markdown-pdf.margin.left": "0.8cm",
+    "markdown-pdf.margin.right": "0.8cm",
+    "markdown-pdf.printBackground": true,
+    "markdown-pdf.displayHeaderFooter": false
+}
