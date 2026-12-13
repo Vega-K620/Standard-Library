@@ -56,6 +56,7 @@ reverse(v.begin(), v.end()) : 翻转
 二分查找（必须在有序序列上使用）
 lower_bound(v.begin(), v.end(), x) : 返回第一个 >= x 的迭代器
 upper_bound(v.begin(), v.end(), x) : 返回第一个 > x 的迭代器
+binary_search(v.begin(),v.end(),x) : 返回是否存在(实际少用，因为可以用lower_bound()结合下标查询达到，且功能更多)
 
 其他
 __gcd(a, b) : 最大公约数 (GCC 内置)
@@ -2461,7 +2462,172 @@ long long cnt_triangles() {
     return ans;
 }
 ```
+#### SCC 强连通分量
+##### scc 强连通分量
+```cpp
+// Tarjan 算法实现：查找有向图中的强连通分量 (SCC)
+// 时间复杂度 : O(V + E)
+// 空间复杂度 : O(V + E)
+
+int n,m;
+vector<vector<int>> road;       // 邻接表存图
+vector<int> dfn,low,belong;     // dfn: DFS时间戳, low: 能追溯到的最早栈中时间戳, belong: 所属SCC编号
+vector<int> stk;                // 模拟栈：存储当前路径中尚未归属 SCC 的节点
+int cnt=0,scc=0;                // cnt: 时间戳计数器, scc: 强连通分量个数（编号从 1 开始）
+
+// 单次 DFS：计算 dfn/low 并在回溯时提取强连通分量
+void tarjan(int u)
+{
+    dfn[u]=low[u]=++cnt;        // 记录当前节点时间戳，初始追溯值为自身
+    stk.push_back(u);           // 节点入栈
+    for(auto v:road[u])
+    {
+        if(dfn[v]==-1)          // v 尚未访问（树边）
+        {
+            tarjan(v);
+            low[u]=min(low[u],low[v]);
+        }
+        else if(belong[v]==-1)  // v 已访问且仍在栈中，尚未归属 SCC（返祖边/横叉边）
+        {
+            low[u]=min(low[u],dfn[v]);
+        }
+    }
+    // u 是当前强连通分量的根，不断弹栈提取整个连通分量
+    if(dfn[u]==low[u])
+    {
+        scc++;
+        int x;
+        do{
+            x=stk.back();
+            stk.pop_back();
+            belong[x]=scc;      // 标记所属 SCC 编号（注意：Tarjan 求出的是逆拓扑序）
+        }while(x!=u);
+    }
+}
+
+/* 初始化与调用示例：
+road.assign(n+1, {});
+dfn.assign(n+1, -1);
+low.assign(n+1, -1);
+belong.assign(n+1, -1);
+stk.clear();
+cnt=scc=0;
+for(int i=1; i<=n; ++i)
+    if(dfn[i]==-1) tarjan(i);
+*/
+```
 #### Biconnectivity 双连通性
+##### cutedge割边（桥）
+```cpp
+// Tarjan 算法实现：查找无向图中的割边（桥）
+// 时间复杂度 : O(V + E)
+// 空间复杂度 : O(V + E)
+
+int n,m;
+vector<vector<pair<int,int>>> road; // 邻接表存无向图：{邻接点, 边编号}
+vector<int> dfn,low;                // dfn: DFS时间戳, low: 不走来边能追溯到的最早时间戳
+vector<bool> cutedge;               // 标记每条边是否为割边（按边编号索引）
+int cnt=0;                          // 时间戳计数器
+
+// 单次 DFS：计算 dfn/low，通过边编号屏蔽来边（天然兼容重边）
+void tarjan(int u,int preedge)
+{
+    dfn[u]=low[u]=++cnt;            // 记录当前节点时间戳，初始追溯值为自身
+    for(auto v:road[u])
+    {
+        if(preedge==v.second)continue; // 跳过刚才走过来的那条边，避免原路返回
+        if(dfn[v.first]==-1)        // v 尚未访问（树边）
+        {
+            tarjan(v.first,v.second);
+            low[u]=min(low[u],low[v.first]);
+            // v 的子树无法绕回 u 或 u 的祖先，说明当前边为割边
+            if(low[v.first]>dfn[u])
+            {
+                cutedge[v.second]=true;
+            }
+        }
+        else                        // v 已访问（返祖边或重边），更新追溯值
+        {
+            low[u]=min(low[u],dfn[v.first]);
+        }
+    }
+}
+
+/* 初始化与调用示例：
+road.assign(n+1, {});
+dfn.assign(n+1, -1);
+low.assign(n+1, -1);
+cutedge.assign(m+1, false);
+cnt=0;
+for(int i=1; i<=m; ++i) {
+    int a, b; cin >> a >> b;
+    road[a].push_back({b, i});
+    road[b].push_back({a, i});
+}
+for(int i=1; i<=n; ++i)
+    if(dfn[i]==-1) tarjan(i, -1);
+*/
+```
+##### E-BCC边双连通分量
+```cpp
+// Tarjan 算法实现：查找无向图中的边双连通分量 (eBCC)
+// 时间复杂度 : O(V + E)
+// 空间复杂度 : O(V + E)
+
+int n,m;
+vector<vector<pair<int,int>>> road; // 邻接表存无向图：{邻接点, 边编号}
+vector<int> dfn,low;                // dfn: DFS时间戳, low: 不走来边能追溯到的最早时间戳
+vector<int> stk;                    // 模拟栈：存储当前尚未归属边双的节点
+vector<vector<int>> ebcc;           // 存储每个边双连通分量内的节点（编号从 1 开始）
+int cnt=0,ebcccnt=0;                // cnt: 时间戳计数器, ebcccnt: 边双连通分量个数
+
+// 单次 DFS：计算 dfn/low，通过边编号屏蔽来边（天然兼容重边），回溯时提取边双
+void tarjan(int u,int preedge)
+{
+    dfn[u]=low[u]=++cnt;            // 记录当前节点时间戳，初始追溯值为自身
+    stk.push_back(u);               // 节点入栈
+    for(auto v:road[u])
+    {
+        if(preedge==v.second)continue; // 跳过刚才走过来的那条边，避免原路返回
+        if(dfn[v.first]==-1)        // v 尚未访问（树边）
+        {
+            tarjan(v.first,v.second);
+            low[u]=min(low[u],low[v.first]);
+        }
+        else                        // v 已访问（返祖边或重边），无向图无横叉边可直接更新
+        {
+            low[u]=min(low[u],dfn[v.first]);
+        }
+    }
+    // u 与父节点之间的边为割边（或 u 为 DFS 树根），不断弹栈提取整个边双
+    if(dfn[u]==low[u])
+    {
+        ebcccnt++;
+        int x;
+        do{
+            x=stk.back();
+            stk.pop_back();
+            ebcc[ebcccnt].push_back(x); // 加入当前边双（若需缩点，可在此记录 belong[x]=ebcccnt）
+        }while(x!=u);
+    }
+}
+
+/* 初始化与调用示例：
+road.assign(n+1, {});
+dfn.assign(n+1, -1);
+low.assign(n+1, -1);
+ebcc.assign(n+1, {});               // 注意开 n+1 而非 m+1（边双数量上限为点数 n）
+stk.clear();
+cnt=ebcccnt=0;
+for(int i=1; i<=m; ++i) {
+    int a, b; cin >> a >> b;
+    road[a].push_back({b, i});
+    road[b].push_back({a, i});
+}
+for(int i=1; i<=n; ++i)
+    if(dfn[i]==-1) tarjan(i, -1);
+*/
+```
 ##### articulation 割点/割边（桥）（Tarjan 算法求无向图连通性）
 ```cpp
 // 割点 (Articulation Point / Cut Vertex) 与割边 (Bridge) 的实现
@@ -3234,105 +3400,6 @@ void kruskal_print() {
         printf("%d : %d %d (weight: %lld)\n", i, MST[i].u, MST[i].v, MST[i].weight);
     }
     printf("\n");
-}
-```
-#### SCC 强连通分量
-##### scc 强连通分量
-```cpp
-// Kosaraju 算法实现：查找有向图中的强连通分量 (SCC)
-// 时间复杂度 : O(V + E)
-// 空间复杂度 : O(V + E)
-
-const int SCC_MAX = 2e5 + 5;
-
-int scc_V, scc_cnt;
-stack<int> scc_S;                   // 用于存储第一次 DFS 结束顺序的栈
-bool scc_visited[SCC_MAX];
-vector<int> scc_adj[SCC_MAX];       // 原图
-vector<int> scc_trans[SCC_MAX];     // 反向图（所有边方向反转）
-vector<int> scc_comp[SCC_MAX];      // 存储每个强连通分量内的节点
-
-void scc_clear(int n) {
-    scc_V = n;
-    scc_cnt = 0;
-    for(int i = 0; i <= scc_V; ++i) {
-        scc_adj[i].clear();
-        scc_trans[i].clear();
-        scc_comp[i].clear();
-    }
-}
-
-void scc_set_visited() {
-    for(int i = 1; i <= scc_V; ++i) scc_visited[i] = false;
-}
-
-// 同时建立原图和反向图
-void scc_add_edge(int a, int b) {
-    scc_adj[a].push_back(b);
-    scc_trans[b].push_back(a);
-}
-
-// 第一次 DFS：确定节点的完成时间顺序
-void scc_dfs1(int u) {
-    scc_visited[u] = true;
-    for(size_t i = 0; i < scc_adj[u].size(); ++i) {
-        if (!scc_visited[scc_adj[u][i]]) {
-            scc_dfs1(scc_adj[u][i]);
-        }
-    }
-    // 节点处理完毕，入栈（后进先出，栈顶是完成时间最晚的）
-    scc_S.push(u);
-}
-
-// 第二次 DFS：在反向图上进行，提取连通分量
-void scc_dfs2(int u) {
-    scc_visited[u] = true;
-    scc_comp[scc_cnt].push_back(u);
-    for(size_t i = 0; i < scc_trans[u].size(); ++i) {
-        if(!scc_visited[scc_trans[u][i]]) {
-            scc_dfs2(scc_trans[u][i]);
-        }
-    }
-}
-
-void scc_solve() {
-    // 第一阶段：按原图进行 DFS
-    scc_set_visited();
-    while(!scc_S.empty()) scc_S.pop();
-    for(int i = 0; i <= scc_V; ++i) scc_comp[i].clear();
-    for(int i = 1; i <= scc_V; ++i) {
-        if(!scc_visited[i]) {
-            scc_dfs1(i);
-        }
-    }
-
-    // 第二阶段：按栈中顺序（完成时间逆序）在反向图上进行 DFS
-    scc_set_visited();
-    scc_cnt = 0;
-    while(!scc_S.empty()) {
-        int v = scc_S.top();
-        scc_S.pop();
-        if (!scc_visited[v]) {
-            scc_dfs2(v); // 每次 DFS 遍历到的点都属于同一个 SCC
-            scc_cnt += 1;
-        }
-    }
-}
-
-// 是否整个图就是一个强连通分量
-bool is_scc() { return (scc_cnt == 1); }
-
-// 获取强连通分量的个数
-int no_of_scc() { return scc_cnt; }
-
-void scc_print() {
-    for(int i = 0; i < scc_cnt; ++i) {
-        printf("Component %d : ", i + 1);
-        for(size_t j = 0; j < scc_comp[i].size(); ++j) {
-            printf("%d ", scc_comp[i][j]);
-        }
-        printf("\n");
-    }
 }
 ```
 #### Shortest Path Distances 最短路
